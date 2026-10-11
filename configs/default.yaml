@@ -1,0 +1,16 @@
+﻿energy:
+  twoside_weight: 2.2
+  valley_weight: 1.2
+  blackhat_weight: 0.9
+  invdark_weight: 0.12
+  broad_dark_penalty: 0.65
+  flank_offset_frac: 0.10
+  flank_width_frac: 0.05
+  sealed_absdark_weight: 0.50
+  sealed_crossband_weight: 0.30
+  sealed_continuity_weight: 0.20
+  range_twoside_weight: 2.5
+  range_grad_weight: 1.5
+  range_laplacian_weight: 0.9
+  range_residual_weight: 1.2
+  ridge_window_frac: 0.18

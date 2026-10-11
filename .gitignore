@@ -1,0 +1,41 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+.venv/
+venv/
+
+# Model weights and caches
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+.huggingface/
+hf_cache/
+
+# Datasets and experiment outputs
+data/
+datasets/
+outputs/
+results/
+checkpoints/
+*.sqlite
+*.sqlite3
+*.db
+*.npy
+*.npz
+
+# Local settings
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+
+# Original research scripts (pending cleanup)
+scripts/
