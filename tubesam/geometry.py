@@ -1,8 +1,27 @@
-﻿from typing import List, Tuple, Dict
+﻿from typing import List, Optional, Tuple, Dict
 import cv2
 import numpy as np
 
+from . import _fast
+
+
 def smooth_1d(arr: np.ndarray, k: int = 9) -> np.ndarray:
+    """Running median with an odd window and edge padding.
+
+    The fast path evaluates all windows in one vectorised ``np.median`` call; for an odd
+    window the median is an element of the window, so it is identical to the loop.
+    """
+    if len(arr) == 0:
+        return arr
+    if _fast.reference_forced():
+        return smooth_1d_reference(arr, k)
+    k = max(1, int(k))
+    if k % 2 == 0:
+        k += 1
+    return _fast.median_odd_window(arr, k).astype(np.float32)
+
+
+def smooth_1d_reference(arr: np.ndarray, k: int = 9) -> np.ndarray:
     if len(arr) == 0:
         return arr
     k = max(1, int(k))

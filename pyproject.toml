@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tubesam"
-version = "0.1.0"
+version = "0.2.0"
 description = "Training-Free Geometry-Guided Dense Mask Prompting"
 requires-python = ">=3.10"
 dependencies = [
@@ -13,6 +13,10 @@ dependencies = [
     "torch",
     "PyYAML",
 ]
+
+[project.optional-dependencies]
+fast = ["numba>=0.57"]
+test = ["pytest"]
 
 [tool.setuptools.packages.find]
 include = ["tubesam*"]

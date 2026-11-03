@@ -7,7 +7,14 @@ from .sam_adapter import model_load, pred_mask
 
 
 class TubeSAM:
-    def __init__(self, model_name="sam2", device="cuda:0", bpe_path=None):
+    """Geometry-guided dense mask prompting for frozen SAM2 / SAM3.
+
+    ``fast`` (default None = on, unless the environment sets TUBESAM_REFERENCE=1) uses the
+    exact accelerated geometry: Numba jump-penalty DP (if numba is installed) and batched
+    adaptive width. Results are bit-identical to ``fast=False``.
+    """
+
+    def __init__(self, model_name="sam2", device="cuda:0", bpe_path=None, fast=None):
         if model_name not in ("sam2", "sam3"):
             raise ValueError("model_name must be sam2 or sam3")
 
@@ -17,6 +24,7 @@ class TubeSAM:
         self.prompt_size = None
         self.model = None
         self.bpe_path = bpe_path
+        self.fast = fast
 
     def load_model(self):
         self.predictor, self.prompt_size, self.model = model_load(
@@ -25,13 +33,13 @@ class TubeSAM:
         return self
     def generate_tube(self, energy, orientation):
         path = backbone.jump_fixed_path_from_energy(
-            energy, orientation, geometry
+            energy, orientation, geometry, fast=self.fast
         )
         if not path:
             raise RuntimeError("Empty backbone")
 
         mask, left, right, stats = tube.adaptive_width_from_energy(
-            energy, path, orientation, base_radius=1
+            energy, path, orientation, base_radius=1, fast=self.fast
         )
         if not mask.any():
             raise RuntimeError("Empty adaptive tube")
@@ -62,8 +70,20 @@ class TubeSAM:
         )
 
 
-    def load_config(self, config_path="configs/default.yaml"):
+    def load_config(self, config_path=None):
+        """Load the energy parameters.
+
+        Default: ``configs/default.yaml`` in the current directory if present, otherwise the
+        one shipped in the repository.
+        """
+        from pathlib import Path
         from .config import load_energy_config
+        if config_path is None:
+            local = Path("configs/default.yaml")
+            repo = Path(__file__).resolve().parents[1] / "configs" / "default.yaml"
+            config_path = local if local.is_file() else repo
+        if not Path(config_path).is_file():
+            raise FileNotFoundError(f"Config not found: {config_path}")
         self.energy_args = load_energy_config(config_path)
         return self
 
@@ -146,6 +166,45 @@ class TubeSAM:
                 masks[name][class_id] |= mask
 
         return masks
+
+    def predict_both(self, intensity_bgr, range_bgr, boxes):
+        """ACP protocol for both SAM inputs, with the geometry computed only once.
+
+        The tubes depend on the intensity/range energy maps and the box, not on which image
+        SAM receives, so the prompts are built once per box and reused for the second input.
+        Returns ``{"intensity": masks, "range": masks}``, identical to calling
+        ``predict(..., modality="intensity")`` and ``predict(..., modality="range")``.
+        """
+        if self.predictor is None:
+            raise RuntimeError("Load model first")
+        if not hasattr(self, "energy_args"):
+            raise RuntimeError("Load config first")
+        if intensity_bgr.shape != range_bgr.shape:
+            raise ValueError("Modality shape mismatch")
+
+        h, w = intensity_bgr.shape[:2]
+        prompts = []
+        for class_id, box in boxes:
+            clipped_box = self.prepare_box(box, intensity_bgr.shape)
+            prompts.append((
+                class_id,
+                clipped_box,
+                self.generate_box_prompts(intensity_bgr, range_bgr, clipped_box, class_id),
+            ))
+
+        out = {}
+        for modality, image in (("intensity", intensity_bgr), ("range", range_bgr)):
+            self.set_image(image)
+            masks = {name: {} for name in ("tube_i", "tube_r", "fuse2")}
+            for class_id, clipped_box, logits in prompts:
+                for name, prompt in logits.items():
+                    mask = self.predict_mask(clipped_box, prompt, image.shape)
+                    if class_id not in masks[name]:
+                        masks[name][class_id] = np.zeros((h, w), dtype=bool)
+                    masks[name][class_id] |= mask
+            out[modality] = masks
+        return out
+
     def generate_public_energy(self, intensity_roi, range_roi):
         if not hasattr(self, "energy_args"):
             raise RuntimeError("Load config first")

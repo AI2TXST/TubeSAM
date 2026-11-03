@@ -1,5 +1,7 @@
 import numpy as np
-from typing import List, Tuple
+from typing import List, Optional, Tuple
+
+from . import _fast
 
 SOFT_THRESHOLD = 3
 BASE_SMOOTH_PENALTY = 2.5
@@ -127,15 +129,29 @@ def _dynamic_path_vertical_jump(energy: np.ndarray):
     return [(int(path_x[y]), int(y)) for y in range(h)]
 
 
+def dynamic_path_jump(
+    energy: np.ndarray,
+    orientation: str,
+    fast: Optional[bool] = None,
+):
+    """Jump-penalty DP path. ``fast`` uses the exact Numba kernel when numba is installed.
+
+    The fast and reference paths are bit-identical (see tests/test_exactness.py).
+    """
+    if _fast.use_fast(fast) and _fast.HAVE_NUMBA:
+        return _fast.dynamic_path_jump_fast(energy, orientation, _transition_cost)
+    if orientation == "vertical":
+        return _dynamic_path_vertical_jump(energy)
+    return _dynamic_path_horizontal_jump(energy)
+
+
 def jump_fixed_path_from_energy(
     energy: np.ndarray,
     orientation: str,
     tube_module,
+    fast: Optional[bool] = None,
 ):
-    if orientation == "vertical":
-        path = _dynamic_path_vertical_jump(energy)
-    else:
-        path = _dynamic_path_horizontal_jump(energy)
+    path = dynamic_path_jump(energy, orientation, fast=fast)
 
     # Original ACP post-DP processing remains unchanged.
     path = tube_module.smooth_path_geometry(

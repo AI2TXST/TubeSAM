@@ -7,12 +7,31 @@ energy map, path, and orientation from its original protocol. No GT is used here
 """
 from __future__ import annotations
 
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 import cv2
 import numpy as np
 
+from . import _fast
+
 
 def odd_median_1d(values: np.ndarray, k: int = 9) -> np.ndarray:
+    """Odd-window running median of integer widths (vectorised; identical to the loop)."""
+    values = np.asarray(values, dtype=np.int32)
+    if values.size == 0:
+        return values
+    if _fast.reference_forced():
+        return odd_median_1d_reference(values, k)
+    k = max(1, int(k))
+    if k % 2 == 0:
+        k += 1
+    if values.size < k:
+        k = values.size if values.size % 2 == 1 else values.size - 1
+    if k <= 1:
+        return values.copy()
+    return _fast.median_odd_window(values, k).astype(np.int32)
+
+
+def odd_median_1d_reference(values: np.ndarray, k: int = 9) -> np.ndarray:
     values = np.asarray(values, dtype=np.int32)
     if values.size == 0:
         return values
@@ -36,8 +55,12 @@ def adaptive_width_from_energy(
     path: List[Tuple[int, int]],
     orientation: str,
     base_radius: int = 1,
+    fast: Optional[bool] = None,
 ):
     """Estimate asymmetric left/right tube widths around an existing fixed path.
+
+    ``fast`` (default: on unless TUBESAM_REFERENCE=1) batches the per-point width search
+    over points that share a window; the result is identical to the per-point loop.
 
     Frozen CRACK500 formulation:
       - no GT
@@ -68,6 +91,25 @@ def adaptive_width_from_energy(
     cross_size = h if orientation == "horizontal" else w
     max_expand = max(base_radius + 1, min(15, int(round(0.18 * cross_size))))
 
+    if _fast.use_fast(fast):
+        left_widths, right_widths = _fast.point_widths_fast(
+            e, path, orientation, base_radius, max_expand
+        )
+    else:
+        left_widths, right_widths = _point_widths_reference(
+            e, path, orientation, base_radius, max_expand
+        )
+
+    left_widths = odd_median_1d(np.asarray(left_widths, dtype=np.int32), k=9)
+    right_widths = odd_median_1d(np.asarray(right_widths, dtype=np.int32), k=9)
+    left_widths = np.clip(left_widths, base_radius, max_expand)
+    right_widths = np.clip(right_widths, base_radius, max_expand)
+    return _rasterize_tube(e, path, orientation, base_radius, max_expand, left_widths, right_widths)
+
+
+def _point_widths_reference(e, path, orientation, base_radius, max_expand):
+    """Original per-point width search (kept verbatim as the reference)."""
+    h, w = e.shape[:2]
     left_widths = []
     right_widths = []
 
@@ -130,11 +172,11 @@ def adaptive_width_from_energy(
         left_widths.append(grow(-1))
         right_widths.append(grow(+1))
 
-    left_widths = odd_median_1d(np.asarray(left_widths, dtype=np.int32), k=9)
-    right_widths = odd_median_1d(np.asarray(right_widths, dtype=np.int32), k=9)
-    left_widths = np.clip(left_widths, base_radius, max_expand)
-    right_widths = np.clip(right_widths, base_radius, max_expand)
+    return left_widths, right_widths
 
+
+def _rasterize_tube(e, path, orientation, base_radius, max_expand, left_widths, right_widths):
+    h, w = e.shape[:2]
     mask = np.zeros((h, w), dtype=np.uint8)
     for (x, y), wl, wr in zip(path, left_widths, right_widths):
         x, y, wl, wr = int(x), int(y), int(wl), int(wr)
