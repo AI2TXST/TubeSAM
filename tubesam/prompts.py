@@ -1,18 +1,8 @@
-﻿import cv2
+import cv2
 import numpy as np
 
-def tube_mask_to_low_res_logits(tube_mask01: np.ndarray, logit_scale: float = 6.0) -> np.ndarray:
-    """Convert full-resolution binary tube mask into 1x256x256 soft logits."""
-    m = tube_mask01.astype(np.float32)
-    if m.max() > 1:
-        m = m / 255.0
-    small = cv2.resize(m, (256, 256), interpolation=cv2.INTER_LINEAR)
-    small = np.clip(small, 0.0, 1.0)
-    logits = (small * 2.0 - 1.0) * float(logit_scale)
-    return logits.astype(np.float32)[None, :, :]
-
-
 def adaptive_tube_to_logits(roi, box, image_shape, sz, scale):
+    """Place the tube on a full-image canvas and convert it to signed mask logits (Eq. 7)."""
     h, w = image_shape[:2]
     x1, y1, x2, y2 = box
 

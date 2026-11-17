@@ -1,4 +1,9 @@
-﻿HORIZONTAL_CLASSES = {0, 2}
+from typing import Dict, Tuple
+import cv2
+import numpy as np
+from .energy import normalize_to_u8, intensity_energy_crack_fused, intensity_energy_sealed_fused, range_energy_fused
+
+HORIZONTAL_CLASSES = {0, 2}
 VERTICAL_CLASSES = {3, 4, 5}
 SEALED_CLASSES = {2, 5}
 
@@ -8,10 +13,6 @@ def get_orientation(cls_id: int, roi_w: int, roi_h: int) -> str:
     if cls_id in VERTICAL_CLASSES:
         return "vertical"
     return "horizontal" if roi_w >= roi_h else "vertical"
-from typing import Dict, Tuple
-import cv2
-import numpy as np
-from .energy import normalize_to_u8, intensity_energy_crack_fused, intensity_energy_sealed_fused, range_energy_fused
 
 def ridge_map_fused(e_u8: np.ndarray, ori: str, frac: float) -> np.ndarray:
     e = e_u8.astype(np.float32) / 255.0

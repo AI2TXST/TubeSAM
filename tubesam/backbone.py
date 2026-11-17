@@ -153,7 +153,7 @@ def jump_fixed_path_from_energy(
 ):
     path = dynamic_path_jump(energy, orientation, fast=fast)
 
-    # Original ACP post-DP processing remains unchanged.
+    # post-processing: median smoothing, gap bridging, continuity, and trimming
     path = tube_module.smooth_path_geometry(
         path,
         energy,

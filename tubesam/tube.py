@@ -1,9 +1,8 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""Frozen adaptive-width tube logic transferred from the CRACK500 validation study.
+"""Adaptive-width tube around a fixed backbone (Sec. 3.4).
 
-Only tube rasterization width is changed. The caller must provide the already-computed
-energy map, path, and orientation from its original protocol. No GT is used here.
+The caller provides the energy map, the backbone path, and the traversal orientation.
 """
 from __future__ import annotations
 
@@ -57,18 +56,14 @@ def adaptive_width_from_energy(
     base_radius: int = 1,
     fast: Optional[bool] = None,
 ):
-    """Estimate asymmetric left/right tube widths around an existing fixed path.
+    """Estimate asymmetric left/right tube widths around a fixed path and rasterize the tube.
+
+    Widths grow outward from the backbone through strong samples, tolerating at most one
+    consecutive weak sample (Eq. 5); the path itself is not modified, and the minimum-radius
+    tube around the backbone is always kept (Eq. 6).
 
     ``fast`` (default: on unless TUBESAM_REFERENCE=1) batches the per-point width search
     over points that share a window; the result is identical to the per-point loop.
-
-    Frozen CRACK500 formulation:
-      - no GT
-      - no second energy map
-      - no path modification
-      - expansion must stay connected to the backbone
-      - left/right width can differ
-      - original radius=1 backbone tube is always retained
     """
     e = energy.astype(np.float32)
     h, w = e.shape[:2]
@@ -108,7 +103,7 @@ def adaptive_width_from_energy(
 
 
 def _point_widths_reference(e, path, orientation, base_radius, max_expand):
-    """Original per-point width search (kept verbatim as the reference)."""
+    """Reference per-point width search."""
     h, w = e.shape[:2]
     left_widths = []
     right_widths = []

@@ -1,4 +1,4 @@
-﻿from typing import List, Optional, Tuple, Dict
+from typing import List, Optional, Tuple, Dict
 import cv2
 import numpy as np
 
@@ -252,7 +252,7 @@ def stabilize_bridge_geometry(
 
 
 # ----------------------------
-# SAM2 helpers
+# Public datasets: orientation from the longer box side
 # ----------------------------
 
 def public_orientation(roi_width: int, roi_height: int) -> str:
